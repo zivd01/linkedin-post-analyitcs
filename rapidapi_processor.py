@@ -3,6 +3,51 @@ import uuid
 from datetime import datetime
 from database import init_db, Person, Company, Post, Engagement
 
+def process_rapidapi_search_results(json_data: dict, search_keyword: str):
+    """
+    Parses the response from the /search-posts endpoint based on the requested structure.
+    """
+    session = init_db()
+    posts_added = 0
+    
+    # Based on the provided sample: data -> items
+    data_obj = json_data.get("data", {})
+    results = data_obj.get("items", [])
+    
+    for item in results:
+        post_id = item.get("urn")
+        if not post_id: continue
+        
+        # Check if exists
+        existing = session.query(Post).filter_by(id=post_id).first()
+        if not existing:
+            # Look for Author info
+            author_data = item.get("author", {})
+            author_id = author_data.get("username") or author_data.get("url", "").split("/")[-1] or "unknown_author"
+            
+            # Ensure Author Person exists
+            person = session.query(Person).filter_by(id=author_id).first()
+            if not person:
+                person = Person(
+                    id=author_id,
+                    name=author_data.get("fullName", "Unknown Author"),
+                    headline=author_data.get("headline", "")
+                )
+                session.add(person)
+            
+            new_post = Post(
+                id=post_id,
+                author_id=author_id,
+                content=item.get("text") or "No content",
+                search_keyword=search_keyword,
+                posted_at=datetime.utcnow()
+            )
+            session.add(new_post)
+            posts_added += 1
+            
+    session.commit()
+    return posts_added
+
 def process_rapidapi_linkedin_data(json_data: dict, search_keyword: str = "RapidAPI Import"):
     """
     Parses JSON output from RapidAPI Linkedin-API8 (/get-post-details or /get-post-comments).
