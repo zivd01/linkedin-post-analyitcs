@@ -11,7 +11,8 @@ def process_rapidapi_search_results(json_data: dict, search_keyword: str):
     posts_added = 0
     
     # Based on the provided sample: data -> items
-    data_obj = json_data.get("data", {})
+    # Use 'or {}' to handle cases where 'data' key exists but is null
+    data_obj = json_data.get("data") or {}
     results = data_obj.get("items", [])
     
     for item in results:
